@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "n8n-homelab": {
+      "type": "http",
+      "url": "https://n8n.steve-home-lab.com/mcp-server/http"
+    }
+  }
+}

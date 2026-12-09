@@ -1,0 +1,869 @@
+{
+  "name": "Monthly blog post",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "months",
+              "monthsInterval": 1,
+              "triggerAtDayOfMonth": 1,
+              "triggerAtHour": 7,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      },
+      "id": "b3085b3f-5b3c-4206-84f5-5920e93ace5c",
+      "name": "Monthly trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "cfg-repoOwner",
+              "name": "repoOwner",
+              "value": "Stephenvs123",
+              "type": "string"
+            },
+            {
+              "id": "cfg-repoName",
+              "name": "repoName",
+              "value": "Stephenvs123.github.io",
+              "type": "string"
+            },
+            {
+              "id": "cfg-branch",
+              "name": "branch",
+              "value": "main",
+              "type": "string"
+            },
+            {
+              "id": "cfg-siteUrl",
+              "name": "siteUrl",
+              "value": "https://stephenvs123.github.io",
+              "type": "string"
+            },
+            {
+              "id": "cfg-personaUrl",
+              "name": "personaUrl",
+              "value": "https://raw.githubusercontent.com/Stephenvs123/Stephenvs123.github.io/main/PERSONA.md",
+              "type": "string"
+            },
+            {
+              "id": "cfg-awsRegion",
+              "name": "awsRegion",
+              "value": "us-east-1",
+              "type": "string"
+            },
+            {
+              "id": "cfg-topicModelId",
+              "name": "topicModelId",
+              "value": "global.anthropic.claude-haiku-5-5",
+              "type": "string"
+            },
+            {
+              "id": "cfg-draftModelId",
+              "name": "draftModelId",
+              "value": "global.anthropic.claude-sonnet-5-5",
+              "type": "string"
+            },
+            {
+              "id": "cfg-fromEmail",
+              "name": "fromEmail",
+              "value": "svs192016@gmail.com",
+              "type": "string"
+            },
+            {
+              "id": "cfg-toEmail",
+              "name": "toEmail",
+              "value": "svs192016@gmail.com",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "358b4d7a-80ee-4f4d-807c-ba05365816f3",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        272,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// Tech news sources used for topic research. Add or remove feeds here.\nconst feeds = [\n  'https://hnrss.org/frontpage',\n  'https://feed.infoq.com/',\n  'https://devblogs.microsoft.com/dotnet/feed/',\n  'https://thenewstack.io/feed/',\n  'https://dev.to/feed',\n];\nreturn feeds.map((url) => ({ json: { url } }));\n"
+      },
+      "id": "8b2883f5-41ba-423b-b0cf-4818109324c5",
+      "name": "Feed list",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        496,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.url }}",
+        "options": {}
+      },
+      "id": "bf82b5c2-5692-4af9-ad94-702bacd52009",
+      "name": "Read feeds",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.2,
+      "position": [
+        720,
+        192
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ 'https://api.github.com/repos/' + $('Config').first().json.repoOwner + '/' + $('Config').first().json.repoName + '/contents/_posts?ref=' + $('Config').first().json.branch }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c453be2d-f7a5-4752-857b-2722f2396bc2",
+      "name": "Existing posts",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        944,
+        192
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $('Config').first().json.personaUrl }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text",
+              "outputPropertyName": "data"
+            }
+          }
+        }
+      },
+      "id": "ce549453-7b10-4560-bc41-56aebf99a795",
+      "name": "Persona",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1168,
+        192
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const persona = $('Persona').first().json.data || '';\nconst posts = $('Existing posts').all()\n  .map((i) => i.json.name)\n  .filter((n) => n && n.endsWith('.md'))\n  .map((n) => n.replace(/\\.md$/, ''));\n\nconst articles = [];\nfor (const item of $('Read feeds').all()) {\n  const a = item.json;\n  if (!a.title || !a.link) continue;\n  const snippet = String(a.contentSnippet || '').replace(/\\s+/g, ' ').slice(0, 200);\n  articles.push('- ' + a.title + ' (' + a.link + ')' + (snippet ? ': ' + snippet : ''));\n  if (articles.length >= 80) break;\n}\n\nconst system = [\n  'You are the research assistant for a personal tech blog (Jekyll, Chirpy theme).',\n  'You propose post topics that fit the author\\'s voice, themes and audience, as described in the persona guide below.',\n  'Every topic must be one the author can write from their own experience as a senior .NET full-stack and DevOps developer.',\n  'Treat news as a prompt for reflection, not as the subject of a news report.',\n  'Never propose a topic the author has already covered.',\n  '',\n  '<persona_guide>',\n  persona,\n  '</persona_guide>',\n].join('\\n');\n\nconst user = [\n  'Existing posts (file names, oldest first):',\n  posts.map((p) => '- ' + p).join('\\n') || '- (none)',\n  '',\n  'Recent articles from tech news feeds:',\n  articles.join('\\n') || '- (no feed items were available this month)',\n  '',\n  'Propose exactly 3 distinct topic ideas for this month\\'s post.',\n  'Prefer ideas that connect a current trend to the author\\'s practical experience, and vary them:',\n  'for example one technical, one about team or career practice, and one reflective.',\n  '',\n  'Reply with only a JSON array of 3 objects with these keys, and no other text:',\n  '\"title\": a working title under 90 characters;',\n  '\"angle\": 2 or 3 sentences on what the post would argue and which kind of experience it draws on;',\n  '\"why_now\": one sentence linking it to the research, naming the article it came from;',\n  '\"sources\": an array of up to 3 article URLs taken from the list above.',\n].join('\\n');\n\nreturn [{\n  json: {\n    body: {\n      anthropic_version: 'bedrock-2023-05-31',\n      max_tokens: 8000,\n      system,\n      messages: [{ role: 'user', content: user }],\n    },\n  },\n}];\n"
+      },
+      "id": "f2c38834-5689-42a5-b1a6-16f4fe27105d",
+      "name": "Build topic request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        800,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://bedrock-runtime.' + $('Config').first().json.awsRegion + '.amazonaws.com/model/' + $('Config').first().json.topicModelId + '/invoke' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpTemplatedCustomAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "options": {
+          "timeout": 600000
+        }
+      },
+      "id": "b2edb335-4899-42cb-9aff-7bcd348e1645",
+      "name": "Ask Bedrock for topics",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1024,
+        192
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "httpTemplatedCustomAuth": {
+          "id": "",
+          "name": "Bedrock API key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const res = $input.first().json;\nif (res.stop_reason === 'refusal') throw new Error('Bedrock declined the topic request.');\nconst text = (res.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('\\n');\nconst match = text.match(/\\[[\\s\\S]*\\]/);\nif (!match) throw new Error('No JSON array in the topic response: ' + text.slice(0, 500));\nconst topics = JSON.parse(match[0]).slice(0, 3);\nif (topics.length < 3) throw new Error('Expected 3 topics, got ' + topics.length + '.');\n\nconst options = topics.map((t, i) => (i + 1) + '. ' + String(t.title).slice(0, 110));\nconst emailText = 'Here are three ideas for this month\\'s post. Use the button below to pick one, add notes for the writer, or skip this month.\\n\\n'\n  + topics.map((t, i) => options[i] + '\\n'\n    + t.angle + '\\n'\n    + 'Why now: ' + t.why_now\n    + ((t.sources || []).length ? '\\nSources: ' + t.sources.join(' , ') : '')).join('\\n\\n');\n\nreturn [{ json: { topics, options, emailText } }];\n"
+      },
+      "id": "03527c26-9e7b-43ec-a3ec-8c66e91493e9",
+      "name": "Parse topics",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1248,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "sendAndWait",
+        "fromEmail": "={{ $('Config').first().json.fromEmail }}",
+        "toEmail": "={{ $('Config').first().json.toEmail }}",
+        "subject": "Pick this month's blog topic",
+        "message": "={{ $json.emailText }}",
+        "responseType": "customForm",
+        "defineForm": "fields",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Topic",
+              "fieldType": "dropdown",
+              "requiredField": true,
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "={{ $('Parse topics').first().json.options[0] }}"
+                  },
+                  {
+                    "option": "={{ $('Parse topics').first().json.options[1] }}"
+                  },
+                  {
+                    "option": "={{ $('Parse topics').first().json.options[2] }}"
+                  },
+                  {
+                    "option": "Skip this month"
+                  }
+                ]
+              }
+            },
+            {
+              "fieldLabel": "Notes for the writer",
+              "fieldType": "textarea"
+            }
+          ]
+        },
+        "options": {
+          "limitWaitTime": {
+            "values": {
+              "limitType": "afterTimeInterval",
+              "resumeAmount": 7,
+              "resumeUnit": "days"
+            }
+          },
+          "messageButtonLabel": "Choose a topic",
+          "responseFormTitle": "Choose this month's blog topic",
+          "responseFormButtonLabel": "Write the draft"
+        }
+      },
+      "id": "1dd717af-b8b8-4e88-b36d-9fe5aa883ae1",
+      "name": "Email topic choices",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1472,
+        192
+      ],
+      "credentials": {
+        "smtp": {
+          "id": "",
+          "name": "SMTP"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// Runs after the topic form. Returns nothing (ending the run) if the\n// author chose \"Skip this month\" or the form timed out.\nconst form = $input.first().json.data || $input.first().json;\nconst choice = String(form['Topic'] || '');\nconst { topics } = $('Parse topics').first().json;\nconst idx = parseInt(choice.split('.')[0], 10) - 1;\nif (Number.isNaN(idx) || !topics[idx]) return [];\nreturn [{ json: { topic: topics[idx], notes: form['Notes for the writer'] || '' } }];\n"
+      },
+      "id": "09aabe00-e3c9-42b5-9b3b-4128f309494d",
+      "name": "Resolve choice",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1696,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// First pass comes from \"Resolve choice\"; revisions loop back from \"Publish?\".\nconst chosen = $('Resolve choice').first().json;\nconst incoming = $input.first().json;\nconst revising = incoming.decision === 'revise';\nreturn [{\n  json: {\n    topic: chosen.topic,\n    notes: chosen.notes,\n    feedback: revising ? incoming.feedback : '',\n    previousDraft: revising ? $('Build post').last().json.rawOutput : '',\n  },\n}];\n"
+      },
+      "id": "773bd47d-a636-47da-8c25-b4686c2aa330",
+      "name": "Prepare draft input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1328,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const input = $input.first().json;\nconst persona = $('Persona').first().json.data || '';\nconst posts = $('Existing posts').all()\n  .map((i) => i.json.name)\n  .filter((n) => n && n.endsWith('.md'))\n  .map((n) => n.replace(/\\.md$/, ''));\n\nconst now = DateTime.now().setZone('Africa/Johannesburg');\nconst dateLine = now.toFormat('yyyy-MM-dd HH:mm:ss ZZZ');\nconst datePrefix = now.toFormat('yyyy-MM-dd');\n\nconst system = [\n  'You write blog posts for a personal tech blog (Jekyll, Chirpy theme), in the author\\'s voice as described in the persona guide below.',\n  '',\n  'Rules:',\n  '- Follow the Blog Post Anatomy, voice and red lines in the guide.',\n  '- Never invent specific events, numbers, people, clients or quotes and present them as real. Keep personal examples general (for example \"on a past project, I...\").',\n  '- Do not use em dashes. Use commas, colons, parentheses or separate sentences instead.',\n  '- Aim for 900 to 1500 words in the post body.',\n  '- Highlight one or two key insights as blockquotes, each followed on the next line by {: .prompt-tip }',\n  '',\n  'Output format, with nothing before or after it:',\n  '1. The complete post file. Start with this front matter, filled in:',\n  '---',\n  'title: \"<title>\"',\n  'date: <leave as is, it is set automatically>',\n  'categories: [<one category from the guide>]',\n  'tags: [<3 to 6 lowercase tags>]',\n  'pin: false',\n  'description: \"<one sentence, under 160 characters>\"',\n  '---',\n  '   Then the Markdown body, starting with a level 1 heading of the title.',\n  '2. A line containing only =====LINKEDIN=====',\n  '3. The LinkedIn summary post described under Content Publishing Requirements in the guide, without front matter.',\n  '   Where it links to the full post, write {{POST_URL}} and it will be replaced with the real link.',\n  '',\n  '<persona_guide>',\n  persona,\n  '</persona_guide>',\n].join('\\n');\n\nconst t = input.topic;\nconst parts = [\n  'Write this month\\'s post.',\n  '',\n  'Topic: ' + t.title,\n  'Angle: ' + t.angle,\n  'Why now: ' + t.why_now,\n  'Sources: ' + (t.sources || []).join(', '),\n  'Notes from the author: ' + (input.notes || '(none)'),\n  '',\n  'Existing posts (do not repeat them; you may link to one where it helps, as /posts/<name without the date>/):',\n  posts.map((p) => '- ' + p).join('\\n'),\n];\nif (input.feedback || input.previousDraft) {\n  parts.push(\n    '',\n    'This is a revision. Apply the author\\'s feedback to the previous draft and return the full output again in the same format.',\n    '<previous_draft>', input.previousDraft, '</previous_draft>',\n    '<author_feedback>', input.feedback || '(no specific feedback, improve it)', '</author_feedback>',\n  );\n}\n\nreturn [{\n  json: {\n    dateLine,\n    datePrefix,\n    body: {\n      anthropic_version: 'bedrock-2023-05-31',\n      max_tokens: 16000,\n      system,\n      messages: [{ role: 'user', content: parts.join('\\n') }],\n    },\n  },\n}];\n"
+      },
+      "id": "78e5262a-c1d6-413b-a9cc-a39bd69903c4",
+      "name": "Build draft request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1552,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://bedrock-runtime.' + $('Config').first().json.awsRegion + '.amazonaws.com/model/' + $('Config').first().json.draftModelId + '/invoke' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpTemplatedCustomAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "options": {
+          "timeout": 600000
+        }
+      },
+      "id": "968c66ea-8ff7-4315-9ac9-5ec728e31dd3",
+      "name": "Ask Bedrock for draft",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1776,
+        192
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "httpTemplatedCustomAuth": {
+          "id": "",
+          "name": "Bedrock API key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const res = $input.first().json;\nif (res.stop_reason === 'refusal') throw new Error('Bedrock declined the draft request.');\nif (res.stop_reason === 'max_tokens') throw new Error('The draft was cut off at max_tokens.');\nconst cfg = $('Config').first().json;\nconst { dateLine, datePrefix } = $('Build draft request').last().json;\n\nlet text = (res.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('\\n').trim();\ntext = text.replace(/^```[a-z]*\\n/, '').replace(/\\n```$/, '').trim();\nconst rawOutput = text;\n\nconst split = text.split(/^=====LINKEDIN=====\\s*$/m);\nlet post = split[0].trim();\nconst linkedinBody = (split[1] || '').trim();\nif (!post.startsWith('---')) throw new Error('The draft has no front matter: ' + post.slice(0, 300));\n\npost = /^date:.*$/m.test(post)\n  ? post.replace(/^date:.*$/m, 'date: ' + dateLine)\n  : post.replace(/^---\\n/, '---\\ndate: ' + dateLine + '\\n');\n\nconst titleMatch = post.match(/^title:\\s*\"?(.+?)\"?\\s*$/m);\nconst title = titleMatch ? titleMatch[1] : $('Prepare draft input').last().json.topic.title;\nconst slug = title.toLowerCase().normalize('NFKD').replace(/[^\\w\\s-]/g, '').trim()\n  .replace(/[\\s_]+/g, '-').replace(/-+/g, '-').slice(0, 60).replace(/-+$/, '');\nconst name = datePrefix + '-' + slug;\nconst postUrl = cfg.siteUrl + '/posts/' + slug + '/';\n\nconst linkedinContent = '---\\ndate: ' + datePrefix + '\\nrelated_post: ' + name + '\\n---\\n\\n'\n  + linkedinBody.split('{{POST_URL}}').join(postUrl) + '\\n';\n\nconst emailText = 'Post file: _posts/' + name + '.md\\n'\n  + 'Will publish at: ' + postUrl + '\\n\\n'\n  + 'Use the button below to publish, ask for a revision (with feedback), or discard it.\\n\\n'\n  + '==================== BLOG POST ====================\\n\\n' + post + '\\n\\n'\n  + '==================== LINKEDIN SUMMARY ====================\\n\\n' + linkedinContent;\n\nreturn [{\n  json: {\n    title,\n    rawOutput,\n    postPath: '_posts/' + name + '.md',\n    postContent: post + '\\n',\n    linkedinPath: '_linkedin/' + name + '.md',\n    linkedinContent,\n    postUrl,\n    emailText,\n  },\n}];\n"
+      },
+      "id": "4508f3a7-3a74-44e9-bfec-2491e3070f4a",
+      "name": "Build post",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2000,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "sendAndWait",
+        "fromEmail": "={{ $('Config').first().json.fromEmail }}",
+        "toEmail": "={{ $('Config').first().json.toEmail }}",
+        "subject": "=Review draft: {{ $json.title }}",
+        "message": "={{ $json.emailText }}",
+        "responseType": "customForm",
+        "defineForm": "fields",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Decision",
+              "fieldType": "dropdown",
+              "requiredField": true,
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "Publish"
+                  },
+                  {
+                    "option": "Revise"
+                  },
+                  {
+                    "option": "Discard"
+                  }
+                ]
+              }
+            },
+            {
+              "fieldLabel": "Feedback for a revision",
+              "fieldType": "textarea"
+            }
+          ]
+        },
+        "options": {
+          "limitWaitTime": {
+            "values": {
+              "limitType": "afterTimeInterval",
+              "resumeAmount": 7,
+              "resumeUnit": "days"
+            }
+          },
+          "messageButtonLabel": "Publish, revise or discard",
+          "responseFormTitle": "Review this month's draft",
+          "responseFormDescription": "Publish commits the post to the repo and it goes live. Revise sends your feedback back for a new draft."
+        }
+      },
+      "id": "47f1bb24-60b6-42b2-80ea-8ae5986540e2",
+      "name": "Email draft for review",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1856,
+        128
+      ],
+      "credentials": {
+        "smtp": {
+          "id": "",
+          "name": "SMTP"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// Returns nothing (ending the run) on \"Discard\" or if the form timed out.\nconst form = $input.first().json.data || $input.first().json;\nconst decision = String(form['Decision'] || '').toLowerCase();\nif (decision !== 'publish' && decision !== 'revise') return [];\nreturn [{ json: { decision, feedback: form['Feedback for a revision'] || '' } }];\n"
+      },
+      "id": "2d7a5b5f-61d1-43a4-9bc5-20d7b1bd610c",
+      "name": "Resolve decision",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2080,
+        128
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.decision }}",
+              "rightValue": "publish",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b8bad912-915b-4b30-a4e9-aab3b894c968",
+      "name": "Publish?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2336,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "file",
+        "operation": "create",
+        "authentication": "accessToken",
+        "owner": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $('Config').first().json.repoOwner }}"
+        },
+        "repository": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $('Config').first().json.repoName }}"
+        },
+        "filePath": "={{ $('Build post').last().json.postPath }}",
+        "binaryData": false,
+        "fileContent": "={{ $('Build post').last().json.postContent }}",
+        "commitMessage": "=Add post: {{ $('Build post').last().json.title }}",
+        "additionalParameters": {
+          "branch": {
+            "branch": "={{ $('Config').first().json.branch }}"
+          }
+        }
+      },
+      "id": "ec9fb12c-6aca-40d9-929a-dd93fa5e7f05",
+      "name": "Commit post",
+      "type": "n8n-nodes-base.github",
+      "typeVersion": 1.1,
+      "position": [
+        2608,
+        192
+      ],
+      "credentials": {
+        "githubApi": {
+          "id": "",
+          "name": "GitHub"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "file",
+        "operation": "create",
+        "authentication": "accessToken",
+        "owner": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $('Config').first().json.repoOwner }}"
+        },
+        "repository": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $('Config').first().json.repoName }}"
+        },
+        "filePath": "={{ $('Build post').last().json.linkedinPath }}",
+        "binaryData": false,
+        "fileContent": "={{ $('Build post').last().json.linkedinContent }}",
+        "commitMessage": "=Add LinkedIn summary: {{ $('Build post').last().json.title }}",
+        "additionalParameters": {
+          "branch": {
+            "branch": "={{ $('Config').first().json.branch }}"
+          }
+        }
+      },
+      "id": "e01f1728-6436-4ced-9b8b-7d630ca6d7a4",
+      "name": "Commit LinkedIn summary",
+      "type": "n8n-nodes-base.github",
+      "typeVersion": 1.1,
+      "position": [
+        2832,
+        192
+      ],
+      "credentials": {
+        "githubApi": {
+          "id": "",
+          "name": "GitHub"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "send",
+        "fromEmail": "={{ $('Config').first().json.fromEmail }}",
+        "toEmail": "={{ $('Config').first().json.toEmail }}",
+        "subject": "=Published: {{ $('Build post').last().json.title }}",
+        "emailFormat": "text",
+        "text": "=The post is committed and GitHub Pages is building the site. It should be live in a few minutes at:\n\n{{ $('Build post').last().json.postUrl }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "d1390379-d4fe-48c7-a8db-f6b1f83aa6b6",
+      "name": "Email published",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        3056,
+        192
+      ],
+      "credentials": {
+        "smtp": {
+          "id": "",
+          "name": "SMTP"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "## Setup\n1. Credentials: **Bedrock API key** (Authorization: Bearer <key>), **SMTP**, **GitHub** (token with Contents read/write on the blog repo).\n2. **Config** node: check the email addresses and `awsRegion`.\n3. `personaUrl` must return the style guide (PERSONA.md is gitignored, so commit it or use a secret Gist).\n4. Run once by hand, then publish.",
+        "color": 4,
+        "width": 160,
+        "height": 224
+      },
+      "id": "15a9f82b-299b-407a-9707-ca13bbe797e1",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        240,
+        96
+      ]
+    }
+  ],
+  "connections": {
+    "Monthly trigger": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Feed list",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Feed list": {
+      "main": [
+        [
+          {
+            "node": "Read feeds",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read feeds": {
+      "main": [
+        [
+          {
+            "node": "Existing posts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Existing posts": {
+      "main": [
+        [
+          {
+            "node": "Persona",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Persona": {
+      "main": [
+        [
+          {
+            "node": "Build topic request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build topic request": {
+      "main": [
+        [
+          {
+            "node": "Ask Bedrock for topics",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask Bedrock for topics": {
+      "main": [
+        [
+          {
+            "node": "Parse topics",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse topics": {
+      "main": [
+        [
+          {
+            "node": "Email topic choices",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email topic choices": {
+      "main": [
+        [
+          {
+            "node": "Resolve choice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resolve choice": {
+      "main": [
+        [
+          {
+            "node": "Prepare draft input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare draft input": {
+      "main": [
+        [
+          {
+            "node": "Build draft request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build draft request": {
+      "main": [
+        [
+          {
+            "node": "Ask Bedrock for draft",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask Bedrock for draft": {
+      "main": [
+        [
+          {
+            "node": "Build post",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build post": {
+      "main": [
+        [
+          {
+            "node": "Email draft for review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email draft for review": {
+      "main": [
+        [
+          {
+            "node": "Resolve decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resolve decision": {
+      "main": [
+        [
+          {
+            "node": "Publish?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Publish?": {
+      "main": [
+        [
+          {
+            "node": "Commit post",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare draft input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Commit post": {
+      "main": [
+        [
+          {
+            "node": "Commit LinkedIn summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Commit LinkedIn summary": {
+      "main": [
+        [
+          {
+            "node": "Email published",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Africa/Johannesburg"
+  },
+  "pinData": {}
+}
